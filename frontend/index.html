@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Campus Shortest Path Navigation System</title>
+
+  <!-- Leaflet.js CSS (OpenStreetMap interactive mapping) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- Top Application Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">🧭</div>
+      <div>
+        <h1>Campus Shortest Path Navigation</h1>
+        <p class="subtitle">
+          Interactive Pedestrian Route Finder
+          <span class="demo-badge" title="Sample coordinates for demonstration and testing">
+            DEMO CAMPUS DATA
+          </span>
+        </p>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" aria-label="Primary Views">
+      <button class="tab-btn active" data-tab="navigate" type="button">Navigate</button>
+      <button class="tab-btn" data-tab="directory" type="button">Buildings</button>
+      <button class="tab-btn" data-tab="admin" type="button">Admin Panel</button>
+    </nav>
+  </header>
+
+  <!-- Main Workspace Layout -->
+  <main class="workspace">
+    <!-- Left Sidebar Panel -->
+    <aside class="sidebar">
+      <!-- TAB 1: ROUTE NAVIGATION -->
+      <section id="tab-navigate" class="tab-panel active">
+        <div class="card">
+          <h2>Plan Your Walk</h2>
+          <p class="helper-text">
+            Find the shortest walking route across campus using Dijkstra's or A* graph search.
+          </p>
+
+          <!-- Quick Building Search -->
+          <div class="form-group">
+            <label for="building-search">Search Campus Building</label>
+            <input
+              type="text"
+              id="building-search"
+              placeholder="Search e.g. Library, CSE, Canteen..."
+              autocomplete="off"
+            />
+            <div id="search-results" class="search-results hidden"></div>
+          </div>
+
+          <!-- Start & Destination Selectors -->
+          <div class="route-inputs">
+            <div class="form-group">
+              <label for="start-select">Starting Location</label>
+              <select id="start-select">
+                <option value="">-- Select Starting Point --</option>
+              </select>
+            </div>
+
+            <div class="swap-row">
+              <button
+                id="swap-btn"
+                type="button"
+                class="btn-icon"
+                title="Swap start and destination"
+                aria-label="Swap start and destination"
+              >
+                ⇅ Swap
+              </button>
+            </div>
+
+            <div class="form-group">
+              <label for="end-select">Destination</label>
+              <select id="end-select">
+                <option value="">-- Select Destination --</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Advanced Routing Options -->
+          <details class="options-box" open>
+            <summary>Route Options</summary>
+            <div class="options-content">
+              <div class="form-group">
+                <label for="algorithm-select">Shortest Path Algorithm</label>
+                <select id="algorithm-select">
+                  <option value="dijkstra" selected>Dijkstra's Algorithm (Standard)</option>
+                  <option value="astar">A* Search (Heuristic Guided)</option>
+                </select>
+              </div>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="avoid-closed-cb" checked />
+                <span>Avoid closed walkways</span>
+              </label>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="accessible-only-cb" />
+                <span>Accessible route only (avoid stairs)</span>
+              </label>
+            </div>
+          </details>
+
+          <!-- Action Buttons -->
+          <div class="action-buttons">
+            <button id="find-route-btn" type="button" class="btn-primary">
+              Find Shortest Path
+            </button>
+            <button id="clear-route-btn" type="button" class="btn-secondary">
+              Clear Route
+            </button>
+          </div>
+        </div>
+
+        <!-- Friendly Error Banner -->
+        <div id="error-banner" class="alert-error hidden" role="alert"></div>
+
+        <!-- Route Results & Directions -->
+        <div id="route-results" class="card hidden">
+          <div class="results-header">
+            <h3>Shortest Route Found</h3>
+            <span id="algo-badge" class="pill-badge">DIJKSTRA</span>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-box">
+              <span class="metric-label">Total Distance</span>
+              <strong id="metric-distance" class="metric-value">-- m</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Est. Walking Time</span>
+              <strong id="metric-time" class="metric-value">-- min</strong>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Stops / Nodes</span>
+              <strong id="metric-stops" class="metric-value">--</strong>
+            </div>
+          </div>
+
+          <!-- Alternative Route Banner -->
+          <div id="alt-route-box" class="alt-box hidden">
+            <div>
+              <strong>Alternative Route Available</strong>
+              <p id="alt-route-summary" class="helper-text"></p>
+            </div>
+            <button id="toggle-alt-btn" type="button" class="btn-small">
+              Show on Map
+            </button>
+          </div>
+
+          <!-- Step-by-Step Walking Directions -->
+          <h4 class="directions-heading">Step-by-Step Directions</h4>
+          <ol id="directions-list" class="directions-list"></ol>
+        </div>
+      </section>
+
+      <!-- TAB 2: CAMPUS BUILDINGS DIRECTORY -->
+      <section id="tab-directory" class="tab-panel">
+        <div class="card">
+          <h2>Campus Directory</h2>
+          <p class="helper-text">
+            Click any building to view it on the map or set it as your route endpoint.
+          </p>
+          <div class="form-group">
+            <input
+              type="text"
+              id="directory-filter"
+              placeholder="Filter buildings by name or facility..."
+            />
+          </div>
+          <div id="directory-list" class="directory-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: ADMIN DASHBOARD -->
+      <section id="tab-admin" class="tab-panel">
+        <div class="card">
+          <h2>Admin Dashboard</h2>
+          <p class="helper-text">
+            Manage campus locations and walkway statuses (open/closed, accessible/stairs).
+          </p>
+
+          <div id="admin-feedback" class="alert-info hidden"></div>
+
+          <!-- Add / Edit Location Form -->
+          <details class="admin-section" open>
+            <summary id="loc-form-title">Add / Edit Location</summary>
+            <form id="location-form" class="admin-form">
+              <input type="hidden" id="loc-id" />
+              <div class="form-group">
+                <label for="loc-name">Location Name *</label>
+                <input type="text" id="loc-name" required placeholder="e.g. Innovation Center" />
+              </div>
+              <div class="two-col">
+                <div class="form-group">
+                  <label for="loc-lat">Latitude *</label>
+                  <input type="number" step="any" id="loc-lat" required placeholder="12.9718" />
+                </div>
+                <div class="form-group">
+                  <label for="loc-lon">Longitude *</label>
+                  <input type="number" step="any" id="loc-lon" required placeholder="77.5945" />
+                </div>
+              </div>
+              <div class="two-col">
+                <div class="form-group">
+                  <label for="loc-type">Node Type</label>
+                  <select id="loc-type">
+                    <option value="building">Building</option>
+                    <option value="entrance">Entrance</option>
+                    <option value="junction">Walkway Junction</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="loc-category">Category</label>
+                  <input type="text" id="loc-category" value="Academic" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="loc-desc">Description *</label>
+                <textarea id="loc-desc" rows="2" required placeholder="Brief building details..."></textarea>
+              </div>
+              <div class="action-buttons">
+                <button type="submit" class="btn-primary">Save Location</button>
+                <button type="button" id="loc-reset-btn" class="btn-secondary">Reset</button>
+              </div>
+            </form>
+          </details>
+
+          <!-- Add Walking Path Form -->
+          <details class="admin-section">
+            <summary>Add Walking Path</summary>
+            <form id="path-form" class="admin-form">
+              <div class="form-group">
+                <label for="path-start">From Location *</label>
+                <select id="path-start" required></select>
+              </div>
+              <div class="form-group">
+                <label for="path-end">To Location *</label>
+                <select id="path-end" required></select>
+              </div>
+              <div class="form-group">
+                <label for="path-name">Walkway Name</label>
+                <input type="text" id="path-name" placeholder="e.g. North Courtyard Walk" />
+              </div>
+              <div class="two-col">
+                <div class="form-group">
+                  <label for="path-dist">Distance (m, blank = auto)</label>
+                  <input type="number" step="0.1" min="1" id="path-dist" placeholder="Auto" />
+                </div>
+                <div class="form-group">
+                  <label for="path-status">Status</label>
+                  <select id="path-status">
+                    <option value="open">Open</option>
+                    <option value="closed">Closed</option>
+                  </select>
+                </div>
+              </div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="path-accessible" checked />
+                <span>Wheelchair accessible (no stairs)</span>
+              </label>
+              <button type="submit" class="btn-primary">Add Walkway</button>
+            </form>
+          </details>
+
+          <!-- Existing Locations & Paths Management Lists -->
+          <details class="admin-section">
+            <summary>Manage Locations (<span id="admin-loc-count">0</span>)</summary>
+            <div id="admin-locations-list" class="admin-list"></div>
+          </details>
+
+          <details class="admin-section" open>
+            <summary>Manage Walking Paths (<span id="admin-path-count">0</span>)</summary>
+            <div id="admin-paths-list" class="admin-list"></div>
+          </details>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Map Area -->
+    <section class="map-section" aria-label="Interactive Campus Map">
+      <div id="campus-map"></div>
+
+      <!-- Map Legend -->
+      <div class="map-legend">
+        <h4>Map Legend</h4>
+        <div class="legend-item"><span class="dot dot-start"></span> Starting Point</div>
+        <div class="legend-item"><span class="dot dot-end"></span> Destination</div>
+        <div class="legend-item"><span class="dot dot-building"></span> Campus Building</div>
+        <div class="legend-item"><span class="line line-shortest"></span> Shortest Route</div>
+        <div class="legend-item"><span class="line line-alt"></span> Alternative Route</div>
+        <div class="legend-item"><span class="line line-open"></span> Open Walkway</div>
+        <div class="legend-item"><span class="line line-stairs"></span> Stairs (Non-Accessible)</div>
+        <div class="legend-item"><span class="line line-closed"></span> Closed Walkway</div>
+      </div>
+
+      <!-- Demonstration Notice Footer -->
+      <div class="demo-notice">
+        Note: Current coordinates are clearly labeled demonstration data modeling walkable junctions.
+        Replace via Admin Panel or SQLite with your campus coordinates.
+      </div>
+    </section>
+  </main>
+
+  <!-- Leaflet.js Script -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script src="/js/map.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
+
